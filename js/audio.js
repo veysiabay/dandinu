@@ -1,6 +1,6 @@
-// Bütün sesler kodla üretilir (dosya yok, telif yok, çevrimdışı)
+// Ninniler assets/audio içindeki gerçek kayıtlar, uyku sesleri kodla üretilir; hepsi çevrimdışı
 const NOISES = { womb: '🫀', rain: '🌧️', waves: '🌊', shush: '🤫', fan: '🌀', night: '🦗', fire: '🔥', train: '🚂' };
-const VOICES = ['box', 'harp', 'hum'];
+const HARP = { c3: 48, e3: 52, g3: 55, b3: 59, d4: 62, f4: 65, a4: 69, c5: 72, e5: 76, g5: 79 }; // dosya adı: midi
 
 class Mixer {
   constructor() { this.vol = 0.6; this.fade = 1; this.beds = {}; }
@@ -49,41 +49,44 @@ class Mixer {
   chirp(b, t, f, v) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.012); g.gain.linearRampToValueAtTime(0, t + 0.045); o.connect(g); g.connect(b.g); o.start(t); o.stop(t + 0.05); }
   make_fire(b) { const l = this.loop(b, this.brown, 'lowpass', 480, 0.8); this.lfo(b, l.g.gain, 0.4, 0.15); this.repeat(b, t => { this.puff(b, this.white, 'bandpass', 900 + Math.random() * 1800, t, 0.002, 0.03 + Math.random() * 0.04, 0.3 * Math.random(), 3); return 0.05 + Math.random() * 0.4; }); }
   make_train(b) { this.loop(b, this.brown, 'lowpass', 360, 0.9); this.repeat(b, t => { [0, 0.17].forEach(d => { this.puff(b, this.brown, 'lowpass', 240, t + d, 0.015, 0.15, 1.1); this.puff(b, this.white, 'bandpass', 700, t + d, 0.006, 0.05, 0.05, 1); }); return 1.25; }); }
-  // --- çalgılar ---
-  note(kind, m, t, len, v, to) {
-    const c = this.ctx, f = 440 * Math.pow(2, (m - 69) / 12), g = c.createGain(); g.connect(to);
-    const osc = (type, k, vol, out, end) => { const o = c.createOscillator(), a = c.createGain(); o.type = type; o.frequency.value = f * k; a.gain.value = vol; o.connect(a); a.connect(out); o.start(t); o.stop(end); return o; };
-    if (kind === 'hum') { // ağız kapalı mırıltı: yumuşak giriş, hafif titreme
-      const end = t + len + 0.35, lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 620; lp.Q.value = 0.8; lp.connect(g);
-      const vib = c.createOscillator(), d = c.createGain(); vib.frequency.value = 4.6; d.gain.setValueAtTime(0, t); d.gain.linearRampToValueAtTime(f * 0.006, t + Math.min(0.7, len)); vib.connect(d); vib.start(t); vib.stop(end);
-      [osc('triangle', 0.5, 0.8, lp, end), osc('sawtooth', 0.5, 0.18, lp, end)].forEach(o => d.connect(o.frequency));
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 1.5, t + 0.14); g.gain.setValueAtTime(v * 1.5, t + Math.max(0.15, len - 0.1)); g.gain.linearRampToValueAtTime(0, end); return;
-    }
-    const box = kind === 'box', dec = box ? 2.4 : 3; if (box) { osc('sine', 2, 1, g, t + dec); osc('sine', 6.03, 0.12, g, t + dec / 3); } else { osc('triangle', 1, 0.8, g, t + dec); osc('sine', 2, 0.25, g, t + dec); }
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + (box ? 0.006 : 0.012)); g.gain.exponentialRampToValueAtTime(0.0004, t + dec);
+  // --- gerçek kayıtlar ---
+  async load(name) { const r = await fetch(`assets/audio/${name}.mp3`); if (!r.ok) throw new Error(name); const a = await r.arrayBuffer(); return this.ctx.decodeAudioData(a); }
+  harp() { // konser arpının notaları bir kez yüklenir
+    if (!this.strings) { this.strings = Promise.all(Object.keys(HARP).map(async n => ({ m: HARP[n], buf: await this.load('harp-' + n) }))); this.strings.catch(() => { this.strings = null; }); }
+    return this.strings;
+  }
+  pluck(strings, m, t, v, to) { // en yakın nota, en çok iki yarım ses kaydırılır
+    const c = this.ctx, n = strings.reduce((a, b) => Math.abs(b.m - m) < Math.abs(a.m - m) ? b : a), s = c.createBufferSource(), g = c.createGain();
+    s.buffer = n.buf; s.playbackRate.value = Math.pow(2, (m - n.m) / 12); g.gain.value = v; s.connect(g); g.connect(to); s.start(t);
   }
 }
 
 class Player { // tek ninni ya da kayıt; bitince `next` söyler
   constructor(mix) { this.mix = mix; this.tempo = 1; }
   stop(sec) { clearInterval(this.iv); if (this.bus) this.mix.drop(this.bus, sec || 1.2); if (this.src) { const s = this.src; setTimeout(() => s.stop(), (sec || 1.2) * 1000 + 200); } this.bus = this.src = null; }
-  play(song, kind, next) { // ninni 3 kez söylenir, her nota hafif oynar ki makine gibi durmasın
-    this.stop(); const mix = this.mix, bus = this.bus = mix.bus(true); let base = mix.ctx.currentTime + 0.4, beat = 0, i = 0, j = 0, turn = 0;
+  async play(song, next) {
+    this.stop(); const mix = this.mix, bus = this.bus = mix.bus(!song.file);
+    try { const x = await (song.file ? mix.load(song.id) : mix.harp()); if (this.bus !== bus) return; if (song.file) this.tape(x, 1, next); else this.strum(song, x, next); } catch (e) { if (this.bus === bus) this.iv = setTimeout(next, 3000); }
+  }
+  strum(song, strings, next) { // ninni 3 kez çalınır, her nota hafif oynar ki makine gibi durmasın
+    const mix = this.mix, bus = this.bus; let base = mix.ctx.currentTime + 0.4, beat = 0, i = 0, j = 0, turn = 0;
     const run = () => {
       const lim = mix.ctx.currentTime + 4;
       while (base < lim) {
         const b = 60 / song.bpm / this.tempo, n = song.line[i], p = song.pads[j], at = Math.min(n ? n.at : 1e9, p ? p.at : 1e9);
         if (at === 1e9) { base += (song.beats - beat + (turn === 2 ? song.per : 0)) * b; beat = i = j = 0; if (++turn === 3) { clearInterval(this.iv); const wait = (base - mix.ctx.currentTime) * 1000; this.iv = setTimeout(next, Math.max(0, wait)); return; } continue; }
         base += (at - beat) * b; beat = at; const t = base + Math.random() * 0.018;
-        if (p && p.at === at) { p.m.concat(p.m[1]).slice(0, song.per === 2 ? 2 : song.per).forEach((m, k) => mix.note('harp', m, t + k * b, b, k ? 0.045 : 0.075, bus)); j++; }
-        if (n && n.at === at) { mix.note(kind, n.m, t, n.len * b, 0.2 + Math.random() * 0.03, bus); i++; }
+        if (p && p.at === at) { p.m.concat(p.m[1]).slice(0, song.per === 2 ? 2 : song.per).forEach((m, k) => mix.pluck(strings, m, t + k * b, k ? 0.21 : 0.32, bus)); j++; }
+        if (n && n.at === at) { mix.pluck(strings, n.m, t, 0.67 + Math.random() * 0.07, bus); i++; }
       }
     };
     run(); this.iv = setInterval(run, 1000);
   }
   async voice(blob, next) { // anne babanın kaydı
     this.stop(); const mix = this.mix, bus = this.bus = mix.bus(true), buf = await mix.ctx.decodeAudioData(await blob.arrayBuffer()); if (this.bus !== bus) return;
-    let peak = 0; const a = buf.getChannelData(0); for (let i = 0; i < a.length; i += 7) peak = Math.max(peak, Math.abs(a[i])); bus.gain.value = Math.min(6, 0.6 / (peak || 1)); // kısık kayıt duyulsun
-    const s = this.src = mix.ctx.createBufferSource(); s.buffer = buf; s.connect(bus); s.onended = () => { if (this.src === s) this.iv = setTimeout(next, 1800); }; s.start(mix.ctx.currentTime + 0.3);
+    let peak = 0; const a = buf.getChannelData(0); for (let i = 0; i < a.length; i += 7) peak = Math.max(peak, Math.abs(a[i])); this.tape(buf, Math.min(6, 0.6 / (peak || 1)), next); // kısık kayıt duyulsun
+  }
+  tape(buf, vol, next) {
+    const c = this.mix.ctx, s = this.src = c.createBufferSource(); this.bus.gain.value = vol; s.buffer = buf; s.connect(this.bus); s.onended = () => { if (this.src === s) this.iv = setTimeout(next, 1800); }; s.start(c.currentTime + 0.3);
   }
 }

@@ -1,6 +1,6 @@
 // Ayarlar localStorage'da, ses kayıtları IndexedDB'de; hiçbiri cihazdan çıkmaz
 const PRESETS = [ // yaşa göre başlangıç karışımı
-  { song: 'brahms', kind: 'hum', beds: { womb: 0.6 }, min: 30 }, { song: 'twinkle', kind: 'box', beds: { rain: 0.45 }, min: 30 }, { song: 'boat', kind: 'harp', beds: { waves: 0.45 }, min: 20 },
+  { song: 'brahms', beds: { womb: 0.6 }, min: 30 }, { song: 'twinkle', beds: { rain: 0.45 }, min: 30 }, { song: 'boat', beds: { waves: 0.45 }, min: 20 },
 ];
 class Store {
   constructor() { this.d = { age: 0, vol: 0.6, all: true, safe: false, count: 0 }; Object.assign(this.d, JSON.parse(JSON.stringify(PRESETS[0]))); try { Object.assign(this.d, JSON.parse(localStorage.getItem('dandinu') || '{}')); } catch (e) {} }

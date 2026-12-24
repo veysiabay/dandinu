@@ -1,11 +1,12 @@
-// Ninniler: nota:vuruş; chords her `per` vuruşta bir değişir. own = bu uygulama için yazılmış ezgi, diğerleri anonim ya da telif süresi dolmuş eserler
+// Ninniler. file = baştan sona gerçek kayıt (assets/audio/<id>.mp3, kaynakları credits.html), by = icracı.
+// Diğerleri nota:vuruş olarak yazılı, gerçek arp notalarıyla çalınır; chords her `per` vuruşta bir değişir. own = bu uygulama için yazılmış ezgi, diğerleri anonim eserler
 const SONGS = [
   { id: 'dandini', own: 1, bpm: 62, per: 4, icon: '🐄', words: 'Dandini dandini dastana, danalar girmiş bostana. Kov bostancı danayı, yemesin lahanayı.', chords: 'Am Em Dm Am G Am F Am',
     notes: 'a4:.5 a4:.5 b4:.5 a4:.5 c5:1 b4:1 a4:.5 a4:.5 g4:.5 a4:.5 e4:2 a4:.5 a4:.5 b4:.5 c5:.5 d5:1 c5:1 b4:.5 a4:.5 g4:.5 b4:.5 a4:2 e5:1 d5:.5 c5:.5 d5:2 d5:1 c5:.5 b4:.5 c5:2 c5:.5 b4:.5 a4:.5 b4:.5 c5:1 a4:1 b4:.5 a4:.5 g4:.5 b4:.5 a4:2' },
-  { id: 'brahms', bpm: 66, per: 3, icon: '🌹', words: 'Guten Abend, gut’ Nacht, mit Rosen bedacht, mit Näglein besteckt, schlupf unter die Deck’.', chords: 'C C C C G G G G C F C F C F C G C', lead: 1,
-    notes: 'r:2 e4:.5 e4:.5 g4:1.5 e4:.5 e4:1 g4:2 e4:.5 g4:.5 c5:1 b4:1.5 a4:.5 a4:1 g4:1 d4:.5 e4:.5 f4:1 d4:1 d4:.5 e4:.5 f4:2 d4:.5 f4:.5 b4:.5 a4:.5 g4:1 b4:1 c5:2 c4:.5 c4:.5 c5:2 a4:.5 f4:.5 g4:2 e4:.5 c4:.5 f4:1 g4:1 a4:1 g4:2 c4:.5 c4:.5 c5:2 a4:.5 f4:.5 g4:2 e4:.5 c4:.5 f4:1 e4:1 d4:1 c4:3' },
-  { id: 'twinkle', bpm: 68, per: 2, icon: '⭐', words: 'Twinkle, twinkle, little star, how I wonder what you are!', chords: 'C C F C F C G C C F C G C F C G C C F C F C G C',
-    notes: 'c4:1 c4:1 g4:1 g4:1 a4:1 a4:1 g4:2 f4:1 f4:1 e4:1 e4:1 d4:1 d4:1 c4:2 g4:1 g4:1 f4:1 f4:1 e4:1 e4:1 d4:2 g4:1 g4:1 f4:1 f4:1 e4:1 e4:1 d4:2 c4:1 c4:1 g4:1 g4:1 a4:1 a4:1 g4:2 f4:1 f4:1 e4:1 e4:1 d4:1 d4:1 c4:2' },
+  { id: 'brahms', file: 1, icon: '🌹', words: 'Guten Abend, gut’ Nacht, mit Rosen bedacht, mit Näglein besteckt, schlupf unter die Deck’.' },
+  { id: 'twinkle', file: 1, icon: '⭐', words: 'Twinkle, twinkle, little star, how I wonder what you are!' },
+  { id: 'chopin', file: 1, icon: '🌙', by: 'Christine Hartley-Troskie' },
+  { id: 'vierne', file: 1, icon: '🕊️', by: 'Clemens Matthias Wunderle' },
   { id: 'boat', own: 1, bpm: 64, per: 3, icon: '⛵', chords: 'F F Bb F Gm F C F', notes: 'f4:2 a4:1 c5:2 a4:1 d5:2 c5:1 c5:3 bb4:2 g4:1 a4:2 f4:1 g4:1 a4:1 g4:1 f4:3' },
   { id: 'sheep', own: 1, bpm: 60, per: 4, icon: '🐑', chords: 'G Em G D Em D Em G', notes: 'd4:1 g4:1 b4:2 a4:1 g4:1 e4:2 g4:1 a4:1 b4:1 d5:1 a4:4 b4:1 d5:1 e5:2 d5:1 b4:1 a4:2 g4:1 e4:1 d4:1 a4:1 g4:4' },
   { id: 'jacques', bpm: 70, per: 4, icon: '🔔', words: 'Frère Jacques, frère Jacques, dormez-vous ? Dormez-vous ?', chords: 'C C C C C C C C',
@@ -19,7 +20,7 @@ const SONGS = [
 ];
 const SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 const midi = (n, acc, oct) => 12 * (+oct + 1) + SEMI[n.toLowerCase()] + (acc === '#' ? 1 : acc === 'b' ? -1 : 0);
-SONGS.forEach(s => { // metni sayıya çevir: line [{at, len, m}], pads [{at, m[3]}]
+SONGS.filter(s => s.notes).forEach(s => { // metni sayıya çevir: line [{at, len, m}], pads [{at, m[3]}]
   let at = 0; s.line = [];
   s.notes.split(' ').forEach(x => { const [n, d] = x.split(':'), p = /^([a-g])([#b])?(\d)$/.exec(n); if (p) s.line.push({ at, len: +d, m: midi(p[1], p[2], p[3]) }); at += +d; });
   s.pads = s.chords.split(' ').map((c, i) => { const p = /^([A-G])([#b])?(m)?$/.exec(c), r = midi(p[1], p[2], 3); return { at: i * s.per, m: [r, r + (p[3] ? 3 : 4), r + 7] }; });

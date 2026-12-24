@@ -25,8 +25,8 @@ class App {
     $('#title').textContent = this.title(); $('#words').textContent = song && song.words || ''; $('#go').setAttribute('aria-label', t(this.on ? 'stop' : 'play')); $('#golabel').textContent = t(this.on ? 'stop' : 'play'); $('#vol').value = d.vol;
     document.querySelectorAll('[role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.v === this.tab)); ['lull', 'noise', 'mine'].forEach(k => { $('#p-' + k).hidden = k !== this.tab; });
     const row = (v, icon, name, sub, extra) => `<li class="row" ${String(d.song) === String(v) ? 'data-now' : ''}><button data-do="song" data-v="${v}" aria-pressed="${String(d.song) === String(v)}"><i>${icon}</i><span><b>${esc(name)}</b><small>${sub}</small></span></button>${extra || ''}</li>`;
-    $('#kinds').innerHTML = VOICES.map(k => this.chip('kind', k, t(k), d.kind === k)).join(''); $('#order').innerHTML = this.chip('order', 1, t('all'), d.all) + this.chip('order', '', t('one'), !d.all);
-    $('#songs').innerHTML = SONGS.map(s => row(s.id, s.icon, t('s_' + s.id), t(s.own ? 'own' : 'trad'))).join('') + row('none', '🔇', t('none'), '');
+    $('#order').innerHTML = this.chip('order', 1, t('all'), d.all) + this.chip('order', '', t('one'), !d.all);
+    $('#songs').innerHTML = SONGS.map(s => row(s.id, s.icon, t('s_' + s.id), s.file ? t('real') + (s.by ? ' · ' + s.by : '') : t(s.own ? 'own' : 'trad') + ' · ' + t('harp'))).join('') + row('none', '🔇', t('none'), '');
     $('#beds').innerHTML = Object.keys(NOISES).map(k => `<li class="bed" ${d.beds[k] ? 'data-now' : ''}><button data-do="bed" data-v="${k}" aria-pressed="${!!d.beds[k]}"><i>${NOISES[k]}</i><b>${this.bedName(k)}</b></button><input type="range" min="0.1" max="1" step="0.05" value="${d.beds[k] || 0.5}" data-v="${k}" aria-label="${this.bedName(k)}" ${d.beds[k] ? '' : 'disabled'}></li>`).join('');
     $('#rec').textContent = t(this.rec.on ? 'recstop' : 'rec'); $('#rec').classList.toggle('hot', this.rec.on);
     $('#tapes').innerHTML = this.list.map(x => row(x.id, '🎙️', x.name, `${Math.floor(x.sec / 60)}:${String(x.sec % 60).padStart(2, '0')}`, this.asking === x.id ? `<button class="chip bad" data-do="erase" data-v="${x.id}">${t('yes')}</button><button class="chip" data-do="ask" data-v="">${t('no')}</button>` : `<button class="chip" data-do="ask" data-v="${x.id}">${t('del')}</button>`)).join('');
@@ -37,7 +37,6 @@ class App {
   async age(i) { this.store.age(+i); if (this.on) await this.begin(); this.draw(); }
   time(m) { this.d.min = +m; this.store.save(); if (this.on) this.from = Date.now(); this.draw(); }
   show(k) { this.tab = k; this.draw(); }
-  kind(k) { this.d.kind = k; this.store.save(); if (this.on) this.sing(); this.draw(); }
   order(v) { this.d.all = !!v; this.store.save(); this.draw(); }
   async song(id) { this.d.song = id; this.store.save(); if (this.on) this.sing(); else await this.begin(); this.draw(); }
   bed(k) { const b = this.d.beds; if (b[k]) delete b[k]; else b[k] = 0.5; this.store.save(); if (this.on) this.mix.bed(k, b[k] || 0); this.draw(); }
@@ -57,7 +56,7 @@ class App {
   }
   async sing() {
     const id = this.d.song, song = SONGS.find(s => s.id === id), more = () => { if (this.on) { if (this.d.all) this.after(); this.sing(); this.draw(); } };
-    if (song) return this.player.play(song, this.d.kind, more); this.player.stop(); if (id === 'none') return;
+    if (song) return this.player.play(song, more); this.player.stop(); if (id === 'none') return;
     try { const x = await this.tapes.get(+id); if (this.on && this.d.song === id) await this.player.voice(x.blob, more); } catch (e) { this.d.song = 'brahms'; this.store.save(); this.sing(); this.warn('recbad'); }
   }
   after() { const all = this.list.some(x => String(x.id) === String(this.d.song)) ? this.list : SONGS, i = all.findIndex(x => String(x.id) === String(this.d.song)); this.d.song = String(all[(i + 1) % all.length].id); this.store.save(); }
